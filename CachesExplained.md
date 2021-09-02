@@ -1,6 +1,6 @@
 # Caches
 
-## Example
+## 示例
 
 ```java
 LoadingCache<Key, Graph> graphs = CacheBuilder.newBuilder()
@@ -16,55 +16,41 @@ LoadingCache<Key, Graph> graphs = CacheBuilder.newBuilder()
            });
 ```
 
-## Applicability
+## 用途
 
-Caches are tremendously useful in a wide variety of use cases. For example, you
-should consider using caches when a value is expensive to compute or retrieve,
-and you will need its value on a certain input more than once.
 
-A `Cache` is similar to `ConcurrentMap`, but not quite the same. The most
-fundamental difference is that a `ConcurrentMap` persists all elements that are
-added to it until they are explicitly removed. A `Cache` on the other hand is
-generally configured to evict entries automatically, in order to constrain its
-memory footprint. In some cases a `LoadingCache` can be useful even if it
-doesn't evict entries, due to its automatic cache loading.
+缓存在各种用例中都非常有用。例如，当一个值的计算或检索成本很高时，或者您将不止一次在某个输入上需要它的值，您应该考虑使用缓存。
 
-Generally, the Guava caching utilities are applicable whenever:
+`Cache` 类似于 `ConcurrentMap`，但不完全相同。 最根本的区别在于，ConcurrentMap 会保留所有添加到其中的元素，直到它们被显式删除。 另一方面，`Cache` 通常配置为自动驱逐条目，以限制其内存占用。 在某些情况下，`LoadingCache` 可能很有用，即使它不会驱逐条目，但它会自动加载缓存。
 
-*   You are willing to spend some memory to improve speed.
-*   You expect that keys will sometimes get queried more than once.
-*   Your cache will not need to store more data than what would fit in RAM.
-    (Guava caches are **local** to a single run of your application. They do not
-    store data in files, or on outside servers. If this does not fit your needs,
-    consider a tool like [Memcached](http://memcached.org/).)
 
-If each of these apply to your use case, then the Guava caching utilities could
-be right for you!
+通常 `Guava Cache` 适用于：
 
-Obtaining a `Cache` is done using the `CacheBuilder` builder pattern as
-demonstrated by the example code above, but customizing your cache is the
-interesting part.
+*   你愿意花一些内存来提高速度。
+*   某些keys会被多次查询
+*   您的缓存不需要存储比 RAM 所能容纳的更多的数据。
+    (Guava 缓存对于您的应用程序的单次运行是**本地**的。 它们不会将数据存储在文件中或外部服务器上。如果这不符合您的需求，请考虑使用类似 [Memcached](http://memcached.org/) 的工具。)
 
-_Note:_ If you do not need the features of a `Cache`, `ConcurrentHashMap` is
-more memory-efficient -- but it is extremely difficult or impossible to
-duplicate most `Cache` features with any old `ConcurrentMap`.
+如果这些都适用于您的用例，那么 `Guava Cache` 可能适合您！
+
+
+如上面的示例代码所示，使用 `CacheBuilder` 构建器模式可以获取 `Cache` ，但自定义你的缓存更有意思。
+
+_Note:_ 如果您不需要 `Cache` 的功能，`ConcurrentHashMap`
+更节省内存--但是用任何旧的`ConcurrentMap`复制大多数 `Cache` 功能是极其困难或不可能的。
 
 ## Population
 
-The first question to ask yourself about your cache is: is there some _sensible
-default_ function to load or compute a value associated with a key? If so, you
-should use a `CacheLoader`. If not, or if you need to override the default, but
-you still want atomic "get-if-absent-compute" semantics, you should pass a
-`Callable` into a `get` call. Elements can be inserted directly, using
-`Cache.put`, but automatic cache loading is preferred as it makes it easier to
-reason about consistency across all cached content.
 
-#### From a CacheLoader
+关于缓存，要问自己的第一个问题是：是否有一些合理的默认函数来加载或计算与键关联的值？ 如果是这样，您应该使用`CacheLoader`。
 
-A `LoadingCache` is a `Cache` built with an attached [`CacheLoader`]. Creating a
-`CacheLoader` is typically as easy as implementing the method `V load(K key)
-throws Exception`. So, for example, you could create a `LoadingCache` with the
-following code:
+如果不是，或者如果您需要覆盖默认值，但您仍然需要原子“get-if-absent-compute”语义，则应该将 `Callable` 传递到 `get` 调用中。
+
+可以使用 `Cache.put` 直接插入元素，但首选自动缓存加载，因为它可以更容易地推断所有缓存内容的一致性。
+
+#### 从 CacheLoader 创建缓存
+
+`LoadingCache` 是一个用附加的 [`CacheLoader`] 构建的 `Cache`。 创建一个 `CacheLoader` 通常就像实现方法 `V load(K key) throws Exception` 一样简单。 因此，例如，您可以使用以下代码创建一个 `LoadingCache`：
 
 ```java
 LoadingCache<Key, Graph> graphs = CacheBuilder.newBuilder()
@@ -83,16 +69,9 @@ try {
   throw new OtherException(e.getCause());
 }
 ```
+查询 `LoadingCache` 的规范方法是使用方法 [`get(K)`]。 这将返回一个已经缓存的值，或者使用缓存的 `CacheLoader` 将一个新值自动加载到缓存中。
 
-The canonical way to query a `LoadingCache` is with the method [`get(K)`]. This
-will either return an already cached value, or else use the cache's
-`CacheLoader` to atomically load a new value into the cache. Because
-`CacheLoader` might throw an `Exception`, `LoadingCache.get(K)` throws
-`ExecutionException`. (If the cache loader throws an _unchecked_ exception,
-`get(K)` will throw an `UncheckedExecutionException` wrapping it.) You can also
-choose to use `getUnchecked(K)`, which wraps all exceptions in
-`UncheckedExecutionException`, but this may lead to surprising behavior if the
-underlying `CacheLoader` would normally throw checked exceptions.
+因为`CacheLoader` 可能会抛出一个`Exception`，所以`LoadingCache.get(K)` 会抛出`ExecutionException`。 （如果缓存加载器抛出一个 _unchecked_ 异常，`get(K)` 将抛出一个包裹它的 `UncheckedExecutionException`。）你也可以选择使用 `getUnchecked(K)`，它将所有异常包裹在 `UncheckedExecutionException` 中，但是如果底层的 `CacheLoader` 通常会抛出已检查的异常，则可能会导致令人惊讶的行为。
 
 ```java
 LoadingCache<Key, Graph> graphs = CacheBuilder.newBuilder()
@@ -110,9 +89,12 @@ return graphs.getUnchecked(key);
 
 Bulk lookups can be performed with the method `getAll(Iterable<? extends K>)`.
 By default, `getAll` will issue a a separate call to `CacheLoader.load` for each
-key which is absent from the cache. When bulk retrieval is more efficient than
-many individual lookups, you can override [`CacheLoader.loadAll`] to exploit
-this. The performance of `getAll(Iterable)` will improve accordingly.
+key which is absent from the cache. 
+
+可以使用 getAll(Iterable<? extends K>) 方法执行批量查找。默认情况下，`getAll` 将针对缓存中不存在的每个键发出对 `CacheLoader.load` 的单独调用。
+
+当批量检索比许多单独查找更有效时，您可以覆盖 [`CacheLoader.loadAll`] 来利用这一点。 `getAll(Iterable)` 的性能将相应提高。
+
 
 Note that you can write a `CacheLoader.loadAll` implementation that loads values
 for keys that were not specifically requested. For example, if computing the
