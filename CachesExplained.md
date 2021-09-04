@@ -223,16 +223,13 @@ return CacheBuilder.newBuilder()
 
 ### 什么时候进行清理？
 
-使用`CacheBuilder` 构建的缓存_不会_“自动”或在值过期后立即执行清理和驱逐值，或任何类似的操作。
-相反，它会在写入操作期间或偶尔的读取操作期间（如果写入很少）执行少量维护。
+使用`CacheBuilder` 构建的缓存_不会_“自动”或在值过期后立即执行清理和驱逐值，或任何类似的操作。它会在写入操作期间或偶尔的读取操作期间（如果写入很少）执行少量维护。
 
 这样做的原因如下：如果我们想持续进行`Cache`维护，我们需要创建一个线程，它的操作会与用户操作争夺共享锁。
 此外，某些环境会限制线程的创建，这会使 `CacheBuilder` 在该环境中无法使用。
 
-相反，我们将选择权交给您。如果您的缓存是高吞吐量的，那么您不必担心执行缓存维护以清理过期条目等。
-如果您的缓存很少写入并且您不希望清理阻止缓存读取，您可能希望创建自己的维护线程，定期调用 [`Cache.cleanUp()`]。
-
-如果您想为很少写入的缓存安排定期缓存维护，只需使用 [`ScheduledExecutorService`] 安排维护。
+替代的，我们将选择权交给您。如果您的缓存是高吞吐量的，那么您不必担心执行缓存维护以清理过期条目等。
+如果您的缓存很少写入并且您不希望清理阻止缓存读取，您可能希望创建自己的维护线程，定期调用 [`Cache.cleanUp()`]。如果您想为很少写入的缓存安排定期缓存维护，只需使用 [`ScheduledExecutorService`] 安排维护。
 
 ### 刷新
 
@@ -315,7 +312,7 @@ LoadingCache<Key, Graph> graphs = CacheBuilder.newBuilder()
 
 我说我们“在某种意义上”支持中断。 还有另一种我们不这样做的意义，使“LoadingCache”成为一个有漏洞的抽象。 如果加载线程被中断，我们会像对待任何其他异常一样对待它。 在许多情况下这很好，但是当多个 `get` 调用正在等待该值时，这不是正确的做法。 尽管碰巧计算值的操作被中断，但其他需要该值的操作可能没有中断。 然而，所有这些调用者都会收到 `InterruptedException`（包装在 `ExecutionException` 中），即使加载并没有像“中止”那样“失败”。
 
-正确的行为是让剩余线程之一重试加载。 我们有[a bug filed for this (https://github.com/google/guava/issues/1122)。 但是，修复可能存在风险。 与其解决问题，我们还可以在提议的“AsyncLoadingCache”中投入更多精力，它会返回具有正确中断行为的“Future”对象。
+正确的行为是让剩余线程之一重试加载。 我们有[a bug filed for this](https://github.com/google/guava/issues/1122)。 但是，修复可能存在风险。 与其解决问题，我们还可以在提议的“AsyncLoadingCache”中投入更多精力，它会返回具有正确中断行为的“Future”对象。
 
 [`CacheLoader`]: https://guava.dev/releases/snapshot/api/docs/com/google/common/cache/CacheLoader.html
 [`get(K)`]: https://guava.dev/releases/snapshot/api/docs/com/google/common/cache/LoadingCache.html#get-K-
