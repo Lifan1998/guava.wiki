@@ -48,7 +48,7 @@ _Note:_ 如果您不需要 `Cache` 的功能，`ConcurrentHashMap`
 
 可以使用 `Cache.put` 直接插入元素，但首选自动缓存加载，因为它可以更容易地推断所有缓存内容的一致性。
 
-#### 从 CacheLoader 创建缓存
+#### 使用 CacheLoader
 
 `LoadingCache` 是一个用附加的 [`CacheLoader`] 构建的 `Cache`。 创建一个 `CacheLoader` 通常就像实现方法 `V load(K key) throws Exception` 一样简单。 因此，例如，您可以使用以下代码创建一个 `LoadingCache`：
 
@@ -87,28 +87,17 @@ LoadingCache<Key, Graph> graphs = CacheBuilder.newBuilder()
 return graphs.getUnchecked(key);
 ```
 
-Bulk lookups can be performed with the method `getAll(Iterable<? extends K>)`.
-By default, `getAll` will issue a a separate call to `CacheLoader.load` for each
-key which is absent from the cache. 
-
 可以使用 getAll(Iterable<? extends K>) 方法执行批量查找。默认情况下，`getAll` 将针对缓存中不存在的每个键发出对 `CacheLoader.load` 的单独调用。
 
 当批量检索比许多单独查找更有效时，您可以覆盖 [`CacheLoader.loadAll`] 来利用这一点。 `getAll(Iterable)` 的性能将相应提高。
 
+请注意，您可以编写一个 `CacheLoader.loadAll` 实现来加载未特别请求的键的值。例如，如果计算某个组中任何键的值，您将获得该组中所有键的值，则 `loadAll` 可能会同时加载该组的其余部分。
 
-Note that you can write a `CacheLoader.loadAll` implementation that loads values
-for keys that were not specifically requested. For example, if computing the
-value of any key from some group gives you the value for all keys in the group,
-`loadAll` might load the rest of the group at the same time.
+#### 使用 Callable
 
-#### From a Callable
-
-All Guava caches, loading or not, support the method [`get(K, Callable<V>)`].
-This method returns the value associated with the key in the cache, or computes
-it from the specified `Callable` and adds it to the cache. No observable state
-associated with this cache is modified until loading completes. This method
-provides a simple substitute for the conventional "if cached, return; otherwise
-create, cache and return" pattern.
+所有 Guava 缓存，无论是否加载，都支持方法 [`get(K, Callable<V>)`]。
+此方法返回与缓存中的键关联的值，或者从指定的 `Callable` 计算它并将其添加到缓存中。
+在加载完成之前，不会修改与此缓存关联的可观察状态。此方法为传统的“如果缓存，则返回；否则创建，缓存并返回”模式提供了简单的替代。
 
 ```java
 Cache<Key, Value> cache = CacheBuilder.newBuilder()
@@ -129,40 +118,34 @@ try {
 }
 ```
 
-#### Inserted Directly
+#### 直接插入
 
-Values may be inserted into the cache directly with [`cache.put(key, value)`].
-This overwrites any previous entry in the cache for the specified key. Changes
-can also be made to a cache using any of the `ConcurrentMap` methods exposed by
-the `Cache.asMap()` view. Note that no method on the `asMap` view will ever
-cause entries to be automatically loaded into the cache. Further, the atomic
-operations on that view operate outside the scope of automatic cache loading, so
-`Cache.get(K, Callable<V>)` should always be preferred over
-`Cache.asMap().putIfAbsent()` in caches which load values using either
-`CacheLoader` or `Callable`. Note that `Cache.get(K, Callable)` may also insert
-values into the underlying cache.
+值可以通过 [`cache.put(key, value)`] 直接插入缓存。
+这将覆盖指定键的缓存中的任何先前条目。 也可以使用由 `Cache.asMap()` 视图公开的任何 `ConcurrentMap` 方法对缓存进行更改。
 
-## Eviction
+请注意，`asMap` 视图上的任何方法都不会导致条目自动加载到缓存中。
 
-The cold hard reality is that we almost _certainly_ don't have enough memory to
-cache everything we could cache. You must decide: when is it not worth keeping a
-cache entry? Guava provides three basic types of eviction: size-based eviction,
-time-based eviction, and reference-based eviction.
+此外，该视图上的原子操作在自动缓存加载的范围之外运行，因此在使用`CacheLoader`或`Callable`加载值的缓存中，`cache.get(K，Callable<V>)` 应该始终优先于`Cache.asMap().putIfAbsent()`。
 
-### Size-based Eviction
+请注意，`Cache.get(K, Callable)` 也可以将值插入到底层缓存中。
 
-If your cache should not grow beyond a certain size, just use
-[`CacheBuilder.maximumSize(long)`]. The cache will try to evict entries that
-haven't been used recently or very often. _Warning_: the cache may evict entries
-before this limit is exceeded -- typically when the cache size is approaching
-the limit.
+## 缓存淘汰
 
-Alternately, if different cache entries have different "weights" -- for example,
-if your cache values have radically different memory footprints -- you may
-specify a weight function with [`CacheBuilder.weigher(Weigher)`] and a maximum
-cache weight with [`CacheBuilder.maximumWeight(long)`]. In addition to the same
-caveats as `maximumSize` requires, be aware that weights are computed at entry
-creation time, and are static thereafter.
+冷酷的现实是，我们几乎肯定没有足够的内存来缓存我们可以缓存的所有东西。
+
+您必须决定：什么时候不值得保留缓存条目？ Guava 提供了三种基本类型的淘汰策略：基于大小、基于时间和基于引用。
+
+### 基于大小
+
+如果您的缓存不应该增长超过特定大小，请使用
+[`CacheBuilder.maximumSize(long)`]。
+
+缓存将尝试驱逐最近或不经常使用的条目。
+警告：缓存可能会在超出此限制之前驱逐条目——通常是在缓存大小接近限制时。
+
+或者，如果不同的缓存条目具有不同的“权重”——例如，如果你的缓存值有根本不同的内存占用——你可以用 [`CacheBuilder.weigher(Weigher)`] 指定一个权重函数和一个最大缓存权重 [`CacheBuilder.maximumWeight(long)`]。
+
+除了与`maximumSize`要求相同的警告外，请注意权重是在条目创建时计算的，之后是静态的。
 
 ```java
 LoadingCache<Key, Graph> graphs = CacheBuilder.newBuilder()
@@ -180,71 +163,41 @@ LoadingCache<Key, Graph> graphs = CacheBuilder.newBuilder()
            });
 ```
 
-### Timed Eviction
+### 基于时间
 
-`CacheBuilder` provides two approaches to timed eviction:
+`CacheBuilder` 提供了两种定时驱逐的方法：
 
-*   [`expireAfterAccess(long, TimeUnit)`] Only expire entries after the
-    specified duration has passed since the entry was last accessed by a read or
-    a write. Note that the order in which entries are evicted will be similar to
-    that of [size-based eviction].
-*   [`expireAfterWrite(long, TimeUnit)`] Expire entries after the specified
-    duration has passed since the entry was created, or the most recent
-    replacement of the value. This could be desirable if cached data grows stale
-    after a certain amount of time.
+*   [`expireAfterAccess(long, TimeUnit)`] 仅在自上次通过读取或写入访问条目后经过指定的持续时间后才使条目过期。请注意，条目被驱逐的顺序将类似于 [基于大小的驱逐]。
+*   [`expireAfterWrite(long, TimeUnit)`] 自条目创建或最近的值替换后指定的持续时间过去后使条目过期。如果缓存数据在一段时间后变得陈旧，这可能是可取的。
 
-Timed expiration is performed with periodic maintenance during writes and
-occasionally during reads, as discussed below.
+定时过期在写入期间和偶尔在读取期间通过定期维护执行，如下所述。
 
-#### Testing Timed Eviction
+#### 测试定时驱逐
 
-Testing timed eviction doesn't have to be painful...and doesn't actually have to
-take you two seconds to test a two-second expiration. Use the [Ticker] interface
-and the [`CacheBuilder.ticker(Ticker)`] method to specify a time source in your
-cache builder, rather than having to wait for the system clock.
+测试定时驱逐并不一定很痛苦……实际上也不必花两秒钟来测试两秒钟的到期时间。
+使用 [Ticker] 接口和 [`CacheBuilder.ticker(Ticker)`] 方法在缓存构建器中指定时间源，而不必等待系统时钟。
 
-### Reference-based Eviction
+### 基于引用
 
-Guava allows you to set up your cache to allow the garbage collection of
-entries, by using [weak references] for keys or values, and by using
-[soft references] for values.
+Guava 允许您设置缓存以允许对条目进行垃圾收集，方法是对键或值使用 [弱引用]，对值使用 [软引用]。
 
-*   [`CacheBuilder.weakKeys()`] stores keys using weak references. This allows
-    entries to be garbage-collected if there are no other (strong or soft)
-    references to the keys. Since garbage collection depends only on identity
-    equality, this causes the whole cache to use identity (`==`) equality to
-    compare keys, instead of `equals()`.
-*   [`CacheBuilder.weakValues()`] stores values using weak references. This
-    allows entries to be garbage-collected if there are no other (strong or
-    soft) references to the values. Since garbage collection depends only on
-    identity equality, this causes the whole cache to use identity (`==`)
-    equality to compare values, instead of `equals()`.
-*   [`CacheBuilder.softValues()`] wraps values in soft references. Softly
-    referenced objects are garbage-collected in a globally least-recently-used
-    manner, _in response to memory demand_. Because of the performance
-    implications of using soft references, we generally recommend using the more
-    predictable [maximum cache size][size-based eviction] instead. Use of
-    `softValues()` will cause values to be compared using identity (`==`)
-    equality instead of `equals()`.
+*   [`CacheBuilder.weakKeys()`] 使用弱引用存储键。如果没有其他（强或软）对键的引用，这允许条目被垃圾收集。由于垃圾收集仅取决于身份相等性，这会导致整个缓存使用身份（`==`）相等性来比较键，而不是`equals()`。
+*   [`CacheBuilder.weakValues()`] 使用弱引用存储值。如果没有对值的其他（强或软）引用，这允许对条目进行垃圾收集。由于垃圾收集仅依赖于身份相等性，这会导致整个缓存使用身份（`==`）相等性来比较值，而不是使用 `equals()`。
+*   [`CacheBuilder.softValues()`] 将值包装在软引用中。软引用的对象以全局最近最少使用的方式进行垃圾收集，以响应内存需求。由于使用软引用的性能影响，我们通常建议使用更可预测的 [最大缓存大小] [基于大小的逐出]。使用 `softValues()` 将导致使用恒等 (`==`) 相等而不是 `equals()` 来比较值。
 
-### Explicit Removals
+### 显式删除
 
-At any time, you may explicitly invalidate cache entries rather than waiting for
-entries to be evicted. This can be done:
+在任何时候，您都可以明确地使缓存条目无效，而不是等待条目被逐出。 这可以做到:
 
-*   individually, using [`Cache.invalidate(key)`]
-*   in bulk, using [`Cache.invalidateAll(keys)`]
-*   to all entries, using [`Cache.invalidateAll()`]
+*   单独使用 [`Cache.invalidate(key)`]
+*   批量，使用 [`Cache.invalidateAll(keys)`]
+*   所有条目，使用 [`Cache.invalidateAll()`]
 
-### Removal Listeners
+### 移除监听器
 
-You may specify a removal listener for your cache to perform some operation when
-an entry is removed, via [`CacheBuilder.removalListener(RemovalListener)`]. The
-[`RemovalListener`] gets passed a [`RemovalNotification`], which specifies the
-[`RemovalCause`], key, and value.
+您可以通过 [`CacheBuilder.removalListener(RemovalListener)`] 为您的缓存指定一个移除侦听器，以便在条目被移除时执行某些操作。[`RemovalListener`] 被传递一个 [`RemovalNotification`]，它指定了 [`RemovalCause`]、键和值。
 
-Note that any exceptions thrown by the `RemovalListener` are logged (using
-`Logger`) and swallowed.
+请注意，`RemovalListener` 抛出的任何异常都会被记录（使用 `Logger`）并被吞下。
 
 ```java
 CacheLoader<Key, DatabaseConnection> loader = new CacheLoader<Key, DatabaseConnection> () {
@@ -265,52 +218,35 @@ return CacheBuilder.newBuilder()
   .build(loader);
 ```
 
-**Warning**: removal listener operations are executed synchronously by default,
-and since cache maintenance is normally performed during normal cache
-operations, expensive removal listeners can slow down normal cache function! If
-you have an expensive removal listener, use
-[`RemovalListeners.asynchronous(RemovalListener, Executor)`] to decorate a
-`RemovalListener` to operate asynchronously.
+**警告**: 移除监听器操作默认同步执行，由于缓存维护通常在正常缓存操作期间执行，昂贵的移除监听器会减慢正常缓存功能！
+如果你有一个昂贵的移除监听器，使用 [`RemovalListeners.asynchronous(RemovalListener, Executor)`] 装饰一个 `RemovalListener` 来异步操作。
 
-### When Does Cleanup Happen?
+### 什么时候进行清理？
 
-Caches built with `CacheBuilder` do _not_ perform cleanup and evict values
-"automatically," or instantly after a value expires, or anything of the sort.
-Instead, it performs small amounts of maintenance during write operations, or
-during occasional read operations if writes are rare.
+使用`CacheBuilder` 构建的缓存_不会_“自动”或在值过期后立即执行清理和驱逐值，或任何类似的操作。
+相反，它会在写入操作期间或偶尔的读取操作期间（如果写入很少）执行少量维护。
 
-The reason for this is as follows: if we wanted to perform `Cache` maintenance
-continuously, we would need to create a thread, and its operations would be
-competing with user operations for shared locks. Additionally, some environments
-restrict the creation of threads, which would make `CacheBuilder` unusable in
-that environment.
+这样做的原因如下：如果我们想持续进行`Cache`维护，我们需要创建一个线程，它的操作会与用户操作争夺共享锁。
+此外，某些环境会限制线程的创建，这会使 `CacheBuilder` 在该环境中无法使用。
 
-Instead, we put the choice in your hands. If your cache is high-throughput, then
-you don't have to worry about performing cache maintenance to clean up expired
-entries and the like. If your cache does writes only rarely and you don't want
-cleanup to block cache reads, you may wish to create your own maintenance thread
-that calls [`Cache.cleanUp()`] at regular intervals.
+相反，我们将选择权交给您。如果您的缓存是高吞吐量的，那么您不必担心执行缓存维护以清理过期条目等。
+如果您的缓存很少写入并且您不希望清理阻止缓存读取，您可能希望创建自己的维护线程，定期调用 [`Cache.cleanUp()`]。
 
-If you want to schedule regular cache maintenance for a cache which only rarely
-has writes, just schedule the maintenance using [`ScheduledExecutorService`].
+如果您想为很少写入的缓存安排定期缓存维护，只需使用 [`ScheduledExecutorService`] 安排维护。
 
-### Refresh
+### 刷新
 
-Refreshing is not quite the same as eviction. As specified in
-[`LoadingCache.refresh(K)`], refreshing a key loads a new value for the key,
-possibly asynchronously. The old value (if any) is still returned while the key
-is being refreshed, in contrast to eviction, which forces retrievals to wait
-until the value is loaded anew.
+刷新与驱逐并不完全相同。 如 [`LoadingCache.refresh(K)`] 中所述，刷新键会为键加载新值，可能是异步的。
 
-If an exception is thrown while refreshing, the old value is kept, and the
-exception is logged and swallowed.
+在刷新键时仍会返回旧值（如果有），这与逐出相反，后者强制检索等待值重新加载。
 
-A `CacheLoader` may specify smart behavior to use on a refresh by overriding
-[`CacheLoader.reload(K, V)`], which allows you to use the old value in computing
-the new value.
+如果刷新时抛出异常，则保留旧值，记录并吞下异常。
+
+`CacheLoader` 可以通过覆盖 [`CacheLoader.reload(K, V)`] 来指定在刷新时使用的智能行为，这允许您在计算新值时使用旧值。
 
 ```java
 // Some keys don't need refreshing, and we want refreshes to be done asynchronously.
+// 有些键不需要刷新，我们希望刷新异步完成。
 LoadingCache<Key, Graph> graphs = CacheBuilder.newBuilder()
        .maximumSize(1000)
        .refreshAfterWrite(1, TimeUnit.MINUTES)
@@ -325,6 +261,7 @@ LoadingCache<Key, Graph> graphs = CacheBuilder.newBuilder()
                  return Futures.immediateFuture(prevGraph);
                } else {
                  // asynchronous!
+                 // 异步！
                  ListenableFutureTask<Graph> task = ListenableFutureTask.create(new Callable<Graph>() {
                    public Graph call() {
                      return getGraphFromDatabase(key);
@@ -337,102 +274,48 @@ LoadingCache<Key, Graph> graphs = CacheBuilder.newBuilder()
            });
 ```
 
-Automatically timed refreshing can be added to a cache using
-[`CacheBuilder.refreshAfterWrite(long, TimeUnit)`]. In contrast to
-`expireAfterWrite`, `refreshAfterWrite` will make a key _eligible_ for refresh
-after the specified duration, but a refresh will only be actually initiated when
-the entry is queried. (If `CacheLoader.reload` is implemented to be
-asynchronous, then the query will not be slowed down by the refresh.) So, for
-example, you can specify both `refreshAfterWrite` and `expireAfterWrite` on the
-same cache, so that the expiration timer on an entry isn't blindly reset
-whenever an entry becomes eligible for a refresh, so if an entry isn't queried
-after it comes eligible for refreshing, it is allowed to expire.
+可以使用 [`CacheBuilder.refreshAfterWrite(long, TimeUnit)`] 将自动定时刷新添加到缓存中。 
+
+与 `expireAfterWrite` 不同，`refreshAfterWrite` 将使键在指定的持续时间后有资格刷新，但只有在查询条目时才会真正启动刷新。 （如果`CacheLoader.reload` 实现为异步，则查询不会因刷新而变慢。）
+
+因此，例如，您可以在同一个缓存中同时指定 `refreshAfterWrite` 和 `expireAfterWrite`，这样每当条目符合刷新条件时，条目的过期计时器不会盲目重置，因此如果条目不是 符合刷新条件后查询，允许过期。
 
 ## Features
 
 ### Statistics
 
-By using [`CacheBuilder.recordStats()`], you can turn on statistics collection
-for Guava caches. The [`Cache.stats()`] method returns a [`CacheStats`] object,
-which provides statistics such as
+通过使用 [`CacheBuilder.recordStats()`]，你可以开启 Guava 缓存的统计收集。[`Cache.stats()`] 方法返回一个 [`CacheStats`] 对象，它提供统计信息，例如
 
-*   [`hitRate()`], which returns the ratio of hits to requests
-*   [`averageLoadPenalty()`], the average time spent loading new values, in
-    nanoseconds
-*   [`evictionCount()`], the number of cache evictions
+*   [`hitRate()`], 返回命中率
+*   [`averageLoadPenalty()`], 加载新值的平均时间，以纳秒为单位
+*   [`evictionCount()`], 缓存驱逐的数量
 
-and many more statistics besides. These statistics are critical in cache tuning,
-and we advise keeping an eye on these statistics in performance-critical
-applications.
+以及更多的统计数据。 这些统计信息对于缓存调整至关重要，我们建议在性能关键型应用程序中密切关注这些统计信息。
 
 ### `asMap`
 
-You can view any `Cache` as a `ConcurrentMap` using its `asMap` view, but how
-the `asMap` view interacts with the `Cache` requires some explanation.
+您可以使用其 `asMap` 视图将任何 `Cache` 视为 `ConcurrentMap`，但是 `asMap` 视图如何与 `Cache` 交互需要一些解释。
 
-*   `cache.asMap()` contains all entries that are _currently loaded_ in the
-    cache. So, for example, `cache.asMap().keySet()` contains all the currently
-    loaded keys.
-*   `asMap().get(key)` is essentially equivalent to `cache.getIfPresent(key)`,
-    and never causes values to be loaded. This is consistent with the `Map`
-    contract.
-*   Access time is reset by all cache read and write operations (including
-    `Cache.asMap().get(Object)` and `Cache.asMap().put(K, V)`), but not by
-    `containsKey(Object)`, nor by operations on the collection-views of
-    `Cache.asMap()`. So, for example, iterating through
-    `cache.asMap().entrySet()` does not reset access time for the entries you
-    retrieve.
+*   `cache.asMap()` 包含缓存中_当前加载_的所有条目。 因此，例如，`cache.asMap().keySet()` 包含所有当前加载的键。
+*   `asMap().get(key)` 本质上等同于 `cache.getIfPresent(key)`，并且永远不会导致加载值。 这与`Map` 合约一致。
+*   访问时间由所有缓存读取和写入操作重置（包括 `Cache.asMap().get(Object)` 和 `Cache.asMap().put(K, V)`），但不会通过 `containsKey(Object) `，也不是通过对 `Cache.asMap()` 的集合视图的操作。 因此，例如，遍历 `cache.asMap().entrySet()` 不会重置您检索的条目的访问时间。
 
 ## Interruption
 
-Loading methods (like `get`) never throw `InterruptedException`. We could have
-designed these methods to support `InterruptedException`, but our support would
-have been incomplete, forcing its costs on all users but its benefits on only
-some. For details, read on.
+加载方法（如`get`）永远不会抛出`InterruptedException`。 我们本可以设计这些方法来支持“InterruptedException”，但我们的支持是不完整的，迫使所有用户都付出代价，但只有一部分人受益。 有关详细信息，请继续阅读。
 
-`get` calls that request uncached values fall into two broad categories: those
-that load the value and those that await another thread's in-progress load. The
-two differ in our ability to support interruption. The easy case is waiting for
-another thread's in-progress load: Here we could enter an interruptible wait.
-The hard case is loading the value ourselves. Here we're at the mercy of the
-user-supplied `CacheLoader`. If it happens to support interruption, we can
-support interruption; if not, we can't.
+请求未缓存值的`get` 调用分为两大类：加载值的调用和等待另一个线程正在进行的加载的调用。 两者在我们支持中断的能力上有所不同。 最简单的情况是等待另一个线程正在进行的加载：这里我们可以进入一个可中断的等待。 困难的情况是我们自己加载值。在这里，我们受用户提供的“CacheLoader”支配。 如果恰好支持中断，我们可以支持中断；如果没有，我们不能。
 
-So why not support interruption when the supplied `CacheLoader` does? In a
-sense, we do (but see below): If the `CacheLoader` throws
-`InterruptedException`, all `get` calls for the key will return promptly (just
-as with any other exception). Plus, `get` will restore the interrupt bit in the
-loading thread. The surprising part is that the `InterruptedException` is
-wrapped in an `ExecutionException`.
+那么，当提供的`CacheLoader` 支持时，为什么不支持中断呢？ 从某种意义上说，我们这样做（但见下文）：如果`CacheLoader` 抛出`InterruptedException`，则所有对该键的`get` 调用将立即返回（就像任何其他异常一样）。 
+另外，`get` 将恢复加载线程中的中断位。 令人惊讶的部分是 `InterruptedException` 被包裹在一个 `ExecutionException` 中。
 
-In principle, we could unwrap this exception for you. However, this forces all
-`LoadingCache` users to handle `InterruptedException`, even though the majority
-of `CacheLoader` implementations never throw it. Maybe that's still worthwhile
-when you consider that all _non-loading_ threads' waits could still be
-interrupted. But many caches are used only in a single thread. Their users must
-still catch the impossible `InterruptedException`. And even those users who
-share their caches across threads will be able to interrupt their `get` calls
-only _sometimes_, based on which thread happens to make a request first.
+原则上，我们可以为您解开这个异常。 然而，这会强制所有 `LoadingCache` 用户处理 `InterruptedException`，即使大多数 `CacheLoader` 实现从不抛出它。当您考虑到所有非加载线程的等待仍然可能被中断时，也许这仍然是值得的。但是许多缓存仅在单个线程中使用。他们的用户仍然必须捕获不可能的“InterruptedException”。 甚至那些跨线程共享缓存的用户也只能偶尔中断他们的“get”调用，这取决于哪个线程最先发出请求。
 
-Our guiding principle in this decision is for the cache to behave as though all
-values are loaded in the calling thread. This principle makes it easy to
-introduce caching into code that previously recomputed its values on each call.
-And if the old code wasn't interruptible, then it's probably OK for the new code
-not to be, either.
+我们在这个决定中的指导原则是让缓存的行为就像所有值都加载到调用线程中一样。 这个原则可以很容易地将缓存引入到先前在每次调用时重新计算其值的代码中。 如果旧代码不可中断，那么新代码也不可中断。
 
-I said that we support interruption "in a sense." There's another sense in which
-we don't, making `LoadingCache` a leaky abstraction. If the loading thread is
-interrupted, we treat this much like any other exception. That's fine in many
-cases, but it's not the right thing when multiple `get` calls are waiting for
-the value. Although the operation that happened to be computing the value was
-interrupted, the other operations that need the value might not have been. Yet
-all of these callers receive the `InterruptedException` (wrapped in an
-`ExecutionException`), even though the load didn't so much "fail" as "abort."
-The right behavior would be for one of the remaining threads to retry the load.
-We have [a bug filed for this](https://github.com/google/guava/issues/1122).
-However, a fix could be risky. Instead of fixing the problem, we may put
-additional effort into a proposed `AsyncLoadingCache`, which would return
-`Future` objects with correct interruption behavior.
+我说我们“在某种意义上”支持中断。 还有另一种我们不这样做的意义，使“LoadingCache”成为一个有漏洞的抽象。 如果加载线程被中断，我们会像对待任何其他异常一样对待它。 在许多情况下这很好，但是当多个 `get` 调用正在等待该值时，这不是正确的做法。 尽管碰巧计算值的操作被中断，但其他需要该值的操作可能没有中断。 然而，所有这些调用者都会收到 `InterruptedException`（包装在 `ExecutionException` 中），即使加载并没有像“中止”那样“失败”。
+
+正确的行为是让剩余线程之一重试加载。 我们有[a bug filed for this (https://github.com/google/guava/issues/1122)。 但是，修复可能存在风险。 与其解决问题，我们还可以在提议的“AsyncLoadingCache”中投入更多精力，它会返回具有正确中断行为的“Future”对象。
 
 [`CacheLoader`]: https://guava.dev/releases/snapshot/api/docs/com/google/common/cache/CacheLoader.html
 [`get(K)`]: https://guava.dev/releases/snapshot/api/docs/com/google/common/cache/LoadingCache.html#get-K-
