@@ -1,3 +1,3 @@
 ### 已注释 Wiki
 
-- CacheExplained
+- [CacheExplained](https://github.com/Lifan1998/guava/wiki/CachesExplained)
